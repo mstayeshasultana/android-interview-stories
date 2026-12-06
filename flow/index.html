@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flow: the conveyor belt and the specials board</title>
+<style>
+  :root{
+    --floor-a:#d8ede2; --floor-b:#ecf6f0;
+    --board:#1d2a31; --chalk:#f3efe4;
+    --ticket:#ffdf85; --ticket-edge:#e0b93f;
+    --ok:#2f9e6b; --wait:#e0a21b; --bad:#e5484d; --io:#2b6cb0;
+    --ink:#16222a; --muted:#5a6b75;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:#f6f8f7; color:var(--ink);
+    font-family:"Avenir Next","Trebuchet MS",system-ui,sans-serif; line-height:1.55;
+  }
+  .wrap{max-width:980px; margin:0 auto; padding:28px 18px 64px}
+  .back{display:inline-block; margin-bottom:14px; color:var(--io); font-weight:700; text-decoration:none}
+  h1{font-size:clamp(26px,4.4vw,40px); line-height:1.1; margin:0 0 6px; letter-spacing:-.01em}
+  .lede{margin:0 0 22px; color:var(--muted); max-width:62ch}
+
+  .scene-tabs{display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px}
+  .scene-tabs button{
+    border:2px solid var(--ink); background:#fff; color:var(--ink);
+    padding:7px 14px; border-radius:999px; font:inherit; font-weight:700; cursor:pointer;
+  }
+  .scene-tabs button[aria-current="true"]{background:var(--ink); color:#fff}
+  .scene-tabs button:focus-visible,.controls button:focus-visible{outline:3px solid var(--io); outline-offset:2px}
+
+  /* ---------- stage ---------- */
+  .stage{
+    position:relative; width:100%; aspect-ratio:16/8.4; min-height:310px; overflow:hidden;
+    border:3px solid var(--ink); border-radius:18px;
+    background:conic-gradient(var(--floor-a) 25%, var(--floor-b) 0 50%, var(--floor-a) 0 75%, var(--floor-b) 0) 0 0/60px 60px;
+  }
+  .stage.snap .dish{transition:none !important}
+  .zone-label{
+    position:absolute; top:10px; font-size:clamp(11px,1.5vw,13px); font-weight:700; color:var(--muted);
+    background:rgba(255,255,255,.88); padding:3px 9px; border-radius:6px; z-index:2;
+  }
+  .zone-kitchen{left:12px; color:#fff; background:var(--io)}
+  .zone-cust{right:12px}
+
+  .kitchen{
+    position:absolute; left:2.5%; top:34%; width:19%; height:40%;
+    background:#f4f7fa; border:3px solid var(--io); border-radius:12px; text-align:center; padding-top:8px;
+    transition:opacity .5s;
+  }
+  .kitchen .chef{font-size:clamp(28px,4.6vw,46px); line-height:1}
+  .kitchen code{display:block; margin:6px 6px 0; font-size:clamp(9px,1.35vw,12px)}
+
+  .belt{
+    position:absolute; left:22%; top:52%; width:48%; height:9%; border-radius:6px; border:2px solid var(--ink);
+    background:repeating-linear-gradient(90deg,#44525c 0 14px,#56656f 14px 28px);
+    background-size:28px 100%; transition:opacity .5s;
+  }
+  .belt.running{animation:belt .5s linear infinite}
+  @keyframes belt{to{background-position:28px 0}}
+  .belt-label{
+    position:absolute; left:22%; top:63%; width:48%; text-align:center; font-weight:700;
+    font-size:clamp(10px,1.4vw,13px); color:var(--muted); transition:opacity .5s;
+  }
+
+  .dish{
+    position:absolute; top:49.5%; width:clamp(26px,4.2vw,42px); height:clamp(26px,4.2vw,42px); border-radius:50%;
+    background:#fff; border:3px solid var(--ticket-edge); display:grid; place-items:center;
+    font:800 clamp(12px,2vw,18px) Menlo,Consolas,monospace; color:#5a4300;
+    transition:left 1.2s ease-in-out, opacity .4s; z-index:3;
+  }
+
+  .cust{
+    position:absolute; right:3%; width:23%; height:38%; background:rgba(255,255,255,.9); border:3px solid var(--ink);
+    border-radius:12px; padding:6px 8px; text-align:center; transition:opacity .5s, border-color .4s, transform .5s;
+  }
+  #cu1{top:10%} #cu2{top:52%}
+  .cust.hidden{opacity:0; transform:translateX(30px)}
+  .cust.idle{border-color:var(--wait)}
+  .cust.active{border-color:var(--ok)}
+  .cust.away{border-color:#9aa7ae; opacity:.6}
+  .cust .face{font-size:clamp(22px,3.6vw,34px); line-height:1}
+  .cust .who{font-size:clamp(10px,1.4vw,12px); font-weight:800}
+  .cust .state{font-size:clamp(9px,1.3vw,11px); color:var(--muted); font-weight:700}
+  .cust .tray{
+    margin-top:4px; min-height:1.7em; font:700 clamp(10px,1.5vw,13px) Menlo,Consolas,monospace;
+    background:#eef3f5; border-radius:6px; padding:2px 4px; word-break:break-word;
+  }
+
+  .boardwrap{
+    position:absolute; left:26%; top:9%; width:44%; transition:opacity .5s;
+  }
+  .specials{
+    background:var(--board); color:var(--chalk); border:3px solid var(--ink); border-radius:10px; text-align:center;
+    padding:6px 10px;
+  }
+  .specials small{display:block; font-weight:700; color:var(--ticket); font-size:clamp(10px,1.4vw,12px)}
+  .specials b{font:800 clamp(14px,2.4vw,22px) Menlo,Consolas,monospace}
+  .specials.flash{animation:flash .9s}
+  @keyframes flash{0%{box-shadow:0 0 0 0 rgba(255,223,133,.95)} 100%{box-shadow:0 0 0 22px rgba(255,223,133,0)}}
+  .hide{opacity:0; pointer-events:none}
+
+  /* ---------- chalkboard caption ---------- */
+  .caption{
+    background:var(--board); color:var(--chalk); border-radius:14px; padding:18px 20px; margin-top:12px; border:3px solid var(--ink);
+  }
+  .caption .kicker{font-weight:800; color:var(--ticket); font-size:15px}
+  .caption .title{font-size:clamp(19px,3vw,26px); font-weight:800; margin:2px 0 6px}
+  .caption p{margin:0; font-size:clamp(14px,2vw,17px); max-width:70ch}
+  .caption pre{
+    margin:12px 0 0; padding:10px 14px; background:rgba(255,255,255,.08); border-left:4px solid var(--ticket);
+    border-radius:6px; font:600 clamp(12px,1.8vw,15px)/1.5 Menlo,Consolas,monospace; color:#fff3c4;
+    white-space:pre-wrap; min-height:2.4em;
+  }
+
+  .controls{display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:12px}
+  .controls button{
+    border:2px solid var(--ink); background:#fff; color:var(--ink); font:inherit; font-weight:700;
+    padding:8px 16px; border-radius:10px; cursor:pointer;
+  }
+  .controls button.primary{background:var(--ink); color:#fff}
+  .controls .count{margin-left:auto; color:var(--muted); font-weight:700}
+
+  /* ---------- cheat sheet ---------- */
+  h2{font-size:clamp(21px,3vw,28px); margin:46px 0 10px}
+  table{border-collapse:collapse; width:100%; background:#fff; border:2px solid var(--ink); border-radius:10px; overflow:hidden}
+  th,td{padding:10px 14px; text-align:left; border-bottom:1px solid #d7dfe3; vertical-align:top}
+  th{background:var(--ink); color:#fff}
+  td:first-child{font-weight:700; white-space:nowrap}
+  tr:last-child td{border-bottom:0}
+  .say{
+    background:#fff; border:2px solid var(--ink); border-left:10px solid var(--ok); border-radius:10px;
+    padding:18px 22px; font-size:clamp(16px,2.2vw,19px); max-width:74ch;
+  }
+  .qa{display:grid; gap:12px; grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+  .qa div{background:#fff; border:2px solid var(--ink); border-radius:10px; padding:14px 16px}
+  .qa b{display:block; margin-bottom:4px}
+  code{font-family:Menlo,Consolas,monospace; background:#e9eff0; padding:1px 6px; border-radius:4px}
+  .kitchen code{background:#e1ebf3}
+
+  @media (prefers-reduced-motion:reduce){
+    .dish,.cust,.kitchen,.belt,.boardwrap{transition-duration:.01s !important}
+    .belt.running,.specials.flash{animation:none}
+  }
+  @media (max-width:560px){
+    td:first-child{white-space:normal}
+    .stage{aspect-ratio:auto; height:360px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <a class="back" href="../">All stories</a>
+  <h1>Flow: the conveyor belt and the specials board</h1>
+  <p class="lede">Watch the three scenes once, then retell them in your own words. Each part of the picture matches one Android idea.</p>
+
+  <div class="scene-tabs" id="tabs" role="group" aria-label="Scenes"></div>
+
+  <div class="stage" id="stage" aria-hidden="true">
+    <span class="zone-label zone-kitchen">Producer</span>
+    <span class="zone-label zone-cust">Collectors</span>
+
+    <div class="kitchen" id="kitchen"><div class="chef">👨‍🍳</div><code>flow { emit() }</code></div>
+    <div class="belt" id="belt"></div>
+    <div class="belt-label" id="beltLabel">Flow: values over time</div>
+
+    <div class="dish" id="d0">1</div>
+    <div class="dish" id="d1">2</div>
+    <div class="dish" id="d2">3</div>
+
+    <div class="boardwrap hide" id="boardwrap">
+      <div class="specials" id="specials"><small>Specials board (StateFlow)</small><b id="boardval">...</b></div>
+    </div>
+
+    <div class="cust hidden" id="cu1"><div class="face">🙂</div><div class="who">Collector 1</div><div class="state"></div><div class="tray"></div></div>
+    <div class="cust hidden" id="cu2"><div class="face">🙂</div><div class="who">Collector 2</div><div class="state"></div><div class="tray"></div></div>
+  </div>
+
+  <div class="caption" aria-live="polite">
+    <div class="kicker" id="kicker"></div>
+    <div class="title" id="title"></div>
+    <p id="text"></p>
+    <pre id="code"></pre>
+  </div>
+
+  <div class="controls">
+    <button id="back">Back</button>
+    <button id="play" class="primary">Pause</button>
+    <button id="next">Next</button>
+    <button id="restart">Restart</button>
+    <span class="count" id="count"></span>
+  </div>
+
+  <h2>The picture to remember</h2>
+  <table>
+    <thead><tr><th>In the restaurant</th><th>In Android</th></tr></thead>
+    <tbody>
+      <tr><td>The conveyor belt</td><td>A <code>Flow</code>: many values over time, not just one.</td></tr>
+      <tr><td>The kitchen putting dishes on the belt</td><td>The producer: <code>flow { emit(value) }</code>.</td></tr>
+      <tr><td>A customer standing at the end</td><td>A collector: <code>collect { }</code>.</td></tr>
+      <tr><td>The belt only starts when a customer arrives</td><td>A cold flow: nothing runs until someone collects, and each collector gets its own run.</td></tr>
+      <tr><td>The specials board on the wall</td><td><code>StateFlow</code>: hot, always holds the latest value.</td></tr>
+      <tr><td>Only the kitchen can rewrite the board</td><td>A private <code>MutableStateFlow</code> in the ViewModel, exposed as read-only <code>StateFlow</code>.</td></tr>
+      <tr><td>A new customer reads the board at once</td><td>A new collector gets the current value immediately.</td></tr>
+      <tr><td>Writing the same special again changes nothing</td><td>StateFlow skips duplicate values.</td></tr>
+      <tr><td>The customer leaves, then returns</td><td><code>collectAsStateWithLifecycle()</code> stops in the background and resumes with the latest value.</td></tr>
+    </tbody>
+  </table>
+
+  <h2>Say it in 30 seconds</h2>
+  <div class="say">
+    A Flow is a stream of values over time, built on coroutines. A normal flow is cold: nothing runs until someone collects it, and each collector gets its own run.
+    For screen state I use <code>StateFlow</code>, which is hot and always holds the latest value, so a new collector gets the current state straight away.
+    In the ViewModel I keep the <code>MutableStateFlow</code> private and expose it read-only, so state changes in only one place.
+    In Compose I use <code>collectAsStateWithLifecycle</code>, which stops collecting when the screen is in the background and resumes with the latest value, saving battery.
+    Compared with LiveData it has more operators and works outside Android, and it is lighter to learn than RxJava.
+  </div>
+
+  <h2>If they ask a follow-up</h2>
+  <div class="qa">
+    <div><b>Cold vs hot?</b>A cold flow starts fresh for each collector and does nothing without one. A hot flow like StateFlow exists on its own and shares its current value.</div>
+    <div><b>Why StateFlow in a ViewModel?</b>The screen always needs a current state, including an initial one. StateFlow holds it, survives screen changes in the ViewModel, and gives new collectors the latest value.</div>
+    <div><b>Why collectAsStateWithLifecycle?</b>Plain collection keeps going in the background. This version stops when the screen isn't visible, which saves battery and avoids needless work.</div>
+  </div>
+
+</div>
+
+<script>
+(function(){
+  var DP = {h:{left:'21%',op:0}, k:{left:'21%',op:1}, m:{left:'44%',op:1}, e:{left:'64%',op:1}, g:{left:'68%',op:0}};
+
+  var base = {belt:false, showBelt:true, showBoard:false, dishes:['h','h','h'],
+              c1:'hidden', c2:'hidden', r1:'', r2:'', board:'', flash:false};
+
+  var steps = [
+    {scene:'A', title:'Nothing happens yet',
+     text:'A flow { } is only a recipe. Until someone collects it, the kitchen does nothing and the belt stays still.',
+     code:'val dishes = flow { emit(1); emit(2); emit(3) }\n// nothing runs yet',
+     set:{c1:'idle', r1:''}},
+    {scene:'A', title:'collect starts the kitchen',
+     text:'The moment a collector arrives, the kitchen starts and the first dish rides the belt to the customer.',
+     code:'dishes.collect { show(it) }',
+     set:{c1:'active', belt:true, dishes:['g','m','k'], r1:'1'}},
+    {scene:'A', title:'Dishes keep arriving, one at a time',
+     text:'Each emit sends one value. The collector handles them as they arrive, without blocking the thread.',
+     code:'// receives 1, then 2, then 3',
+     set:{dishes:['g','g','g'], r1:'1  2  3', belt:false}},
+    {scene:'A', title:'A second collector gets its own run',
+     text:'A cold flow starts from the beginning for every collector. The second customer gets 1, 2, 3 again.',
+     code:'dishes.collect { ... }   // starts again from 1',
+     snap:true, set:{c2:'active', belt:true, dishes:['g','m','k'], r2:'1'}},
+
+    {scene:'B', title:'The specials board',
+     text:'For screen state we need something different: a place that always shows the current state. That is a StateFlow.',
+     code:'val _uiState = MutableStateFlow(JobsUiState(loading = true))\nval uiState: StateFlow<JobsUiState> = _uiState',
+     snap:true, set:{showBelt:false, showBoard:true, board:'loading...', belt:false, dishes:['h','h','h'], c1:'active', r1:'loading...', c2:'hidden', r2:''}},
+    {scene:'B', title:'The kitchen updates the board',
+     text:'Only the ViewModel writes to the board. Every collector sees the new value.',
+     code:'_uiState.value = state.copy(jobs = jobs)',
+     set:{board:'3 jobs', flash:true, r1:'3 jobs'}},
+    {scene:'B', title:'A new customer walks in',
+     text:'StateFlow is hot and always has a value, so a new collector reads the current special immediately.',
+     code:'// new collector gets the latest value at once',
+     set:{c2:'active', r2:'3 jobs', flash:false}},
+    {scene:'B', title:'Same value again: no news',
+     text:'Writing the same special again does not notify anyone. StateFlow skips duplicates.',
+     code:'_uiState.value = sameState   // ignored',
+     set:{}},
+
+    {scene:'C', title:'Screen visible: collecting',
+     text:'In Compose we collect with lifecycle awareness, so the customer reads the board only while looking at it.',
+     code:'val state by viewModel.uiState.collectAsStateWithLifecycle()',
+     snap:true, set:{showBelt:false, showBoard:true, board:'3 jobs', c1:'active', r1:'3 jobs', c2:'hidden', r2:'', flash:false}},
+    {scene:'C', title:'The user presses Home',
+     text:'The screen is in the background, so collection stops. No battery is wasted on a screen nobody sees.',
+     code:'// lifecycle below STARTED: collection stops',
+     set:{c1:'away'}},
+    {scene:'C', title:'The state changes meanwhile',
+     text:'The board is updated while the customer is away. The collector does not see it yet.',
+     code:'_uiState.value = state.copy(jobs = fourJobs)',
+     set:{board:'4 jobs', flash:true}},
+    {scene:'C', title:'The user returns: latest value at once',
+     text:'Collection resumes and immediately receives the current value. The screen is up to date.',
+     code:'// resumes, receives 4 jobs',
+     set:{c1:'active', r1:'4 jobs', flash:false}}
+  ];
+
+  var sceneNames = {A:'A. Cold Flow', B:'B. StateFlow', C:'C. Lifecycle'};
+
+  var el = function(id){return document.getElementById(id)};
+  var stage=el('stage'), belt=el('belt'), beltLabel=el('beltLabel'), kitchen=el('kitchen');
+  var dishes=[el('d0'),el('d1'),el('d2')], boardwrap=el('boardwrap'), specials=el('specials'), boardval=el('boardval');
+  var cu=[el('cu1'),el('cu2')];
+  var FACE={hidden:'🙂', idle:'🙂', active:'😋', away:'🚶'};
+  var STATE={hidden:'', idle:'waiting', active:'collecting', away:'screen in background'};
+
+  var idx=0, playing=true, timer=null;
+  var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if(reduce){ playing=false; el('play').textContent='Play'; }
+
+  function compute(upTo){
+    var s = JSON.parse(JSON.stringify(base));
+    for(var i=0;i<=upTo;i++){ Object.assign(s, steps[i].set); }
+    return s;
+  }
+
+  function paint(s, snap){
+    if(snap){ stage.classList.add('snap'); }
+    belt.classList.toggle('running', s.belt);
+    [belt, beltLabel, kitchen].forEach(function(n){ n.classList.toggle('hide', !s.showBelt); });
+    dishes.forEach(function(d, n){
+      var p = DP[s.dishes[n]];
+      d.style.left = p.left; d.style.opacity = s.showBelt ? p.op : 0;
+    });
+    boardwrap.classList.toggle('hide', !s.showBoard);
+    boardval.textContent = s.board;
+    specials.classList.remove('flash');
+    if(s.flash){ void specials.offsetWidth; specials.classList.add('flash'); }
+
+    [['c1','r1'],['c2','r2']].forEach(function(k, n){
+      var st = s[k[0]], c = cu[n];
+      c.classList.remove('hidden','idle','active','away');
+      c.classList.add(st);
+      c.querySelector('.face').textContent = FACE[st];
+      c.querySelector('.state').textContent = STATE[st];
+      c.querySelector('.tray').textContent = s[k[1]];
+    });
+    if(snap){ void stage.offsetWidth; setTimeout(function(){ stage.classList.remove('snap'); }, 60); }
+  }
+
+  function show(i){
+    idx = Math.max(0, Math.min(steps.length-1, i));
+    var st = steps[idx];
+    paint(compute(idx), !!st.snap);
+    el('kicker').textContent = sceneNames[st.scene];
+    el('title').textContent = st.title;
+    el('text').textContent = st.text;
+    el('code').textContent = st.code;
+    el('count').textContent = 'Step ' + (idx+1) + ' of ' + steps.length;
+    document.querySelectorAll('#tabs button').forEach(function(b){
+      b.setAttribute('aria-current', b.dataset.scene === st.scene ? 'true' : 'false');
+    });
+    schedule();
+  }
+
+  function schedule(){
+    clearTimeout(timer);
+    if(!playing) return;
+    if(idx >= steps.length-1){ playing=false; el('play').textContent='Replay'; return; }
+    timer = setTimeout(function(){ show(idx+1); }, 5200);
+  }
+
+  ['A','B','C'].forEach(function(k){
+    var b = document.createElement('button');
+    b.textContent = sceneNames[k]; b.dataset.scene = k; b.type='button';
+    b.addEventListener('click', function(){
+      for(var i=0;i<steps.length;i++){ if(steps[i].scene===k){ show(i); break; } }
+    });
+    el('tabs').appendChild(b);
+  });
+
+  el('next').addEventListener('click', function(){ show(idx+1); });
+  el('back').addEventListener('click', function(){ show(idx-1); });
+  el('restart').addEventListener('click', function(){ playing=true; el('play').textContent='Pause'; show(0); });
+  el('play').addEventListener('click', function(){
+    if(idx >= steps.length-1 && !playing){ playing=true; el('play').textContent='Pause'; show(0); return; }
+    playing = !playing; el('play').textContent = playing ? 'Pause' : 'Play'; schedule();
+  });
+
+  show(0);
+})();
+</script>
+</body>
+</html>

@@ -9,6 +9,7 @@ Each topic is a single self-contained HTML page. There is nothing to install or 
 | Topic | Story | Folder |
 |---|---|---|
 | Kotlin Coroutines | A restaurant: the waiter is the main thread, the kitchen is `Dispatchers.IO` | [`coroutines/`](coroutines/index.html) |
+| Kotlin Flow | A conveyor belt (cold flow) and a specials board (`StateFlow`), plus lifecycle-aware collection | [`flow/`](flow/index.html) |
 
 More topics (Flow, Hilt, Room, WorkManager and others) will be added as I learn them while building [JobTracker](https://github.com/mstayeshasultana/JobTracker), a job application tracker for Android.
 
